@@ -31,6 +31,8 @@ export function Projects({ projects }) {
 
 React uses the key. The loader uses the id to follow the same project when it moves. Give each item a unique, stable id. Changing the order moves the cards without typing the same titles again.
 
+When a card changes size, its text wraps as it moves and images keep their CSS `object-fit`. I use `object-fit: cover` for thumbnails. If you want to stretch the whole copy instead, use `<Item id={project.id} resize="stretch">`. The default is `resize="auto"`
+
 ### Pages and menus
 
 ```jsx
@@ -119,6 +121,7 @@ Read controls.state for idle, running or paused. trigger() captures the current 
 - Effects accept delay, duration and stagger within the parent animation. Type uses milliseconds per character for speed and eraseSpeed. Set eraseOnExit to false to keep the outgoing text. Fade, Scale and Blur accept numeric from and to values. Blur and slide distance use pixels.
 - Lists use a transparent background. Set background to a CSS color to cover the content. Use splitChildren to move the parts of each card separately. Set typing to false to disable automatic typing. Explicit TransitionType markers still work.
 - onStart, onSwap, onComplete and onCancel report the animation lifecycle. The existing onSlide, onStop, top, getTargets, getBackground and getFollowers options are available too. Custom getTargets replaces automatic target selection.
+- With getTargets, an explicit target key takes priority. Otherwise the loader uses the effect id or the nearest Item id. Give parts of the same type their own keys if they can switch places inside a card. Only two unkeyed targets can match by type alone.
 - By default the loader respects reduced motion. Leave enabled unset to follow the device, or pass false to turn animations off. Copies are inert and hidden from screen readers.
 
 ## Moving from v1

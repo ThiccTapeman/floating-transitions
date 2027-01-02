@@ -166,26 +166,21 @@ export default class Loader {
     this.release = this.swap + this.swapTime;
     this.nextImage = this.swap + .1;
 
-    // Keep matching items together even if they switched places.
-    for (const to of this.next.items) {
-      if (to.key === undefined) continue;
-      const match = this.items.find((item) => !item.to && item.type === to.type && item.from.key === to.key);
-      if (match) {
-        match.to = to;
-        match.retained = true;
-      }
-    }
-
+    // Only fall back to type when neither side has a key.
     const texts = [];
     for (const to of this.next.items) {
-      let item = this.items.find((item) => item.to === to);
-      if (!this.matchByKey || to.key === undefined) {
-        item ??= this.items.find((item) => !item.to && item.type === to.type);
-      }
+      let item = this.items.find(candidate => {
+        if (candidate.to || candidate.type !== to.type) return false;
+        return candidate.from.key === to.key;
+      });
+
       if (!item) {
         item = { type: to.type };
         this.items.push(item);
+      } else {
+        item.retained = to.key !== undefined;
       }
+
       item.to = to;
       item.sameText = item.from?.element.textContent === to.element.textContent;
       if (!item.sameText && (item.from?.write || to.write)) texts.push(item);
@@ -305,6 +300,14 @@ export default class Loader {
   update(now) {
     const previous = this.time;
     this.time = Math.max(0, (now - this.started) / 1000);
+    // A shrinking grid can move its rows when we release the extra height.
+    // Measure the destinations after that change, in the same frame.
+    if (this.container && this.time >= this.release && this.endHeight < this.startHeight) {
+      const landing = progress(this.time, this.release, this.returnTime);
+      const height = lerp(this.startHeight, this.endHeight, smooth(landing));
+      this.container.style.minHeight = height + "px";
+    }
+
     const resized = this.width !== this.layer.clientWidth || this.height !== this.layer.clientHeight;
     // Next can restore the scroll position after we've taken the copy.
     if (resized || this.moved || this.time >= this.release) {
@@ -345,10 +348,6 @@ export default class Loader {
 
     const landing = progress(this.time, this.release, this.returnTime);
     if (this.followers) this.updateFollowers();
-    if (this.container && this.next && this.endHeight < this.startHeight) {
-      const height = lerp(this.startHeight, this.endHeight, smooth(landing));
-      this.container.style.minHeight = height + "px";
-    }
     const fade = smooth(progress(this.time, .12, .49));
     const reveal = smooth(progress(landing, .085, .695));
     // Scrolling can bring in content that wasn't in the original copy.
@@ -487,6 +486,8 @@ export default class Loader {
     frame.x = x + frame.driftX;
     frame.y = y + pull + frame.driftY - bounce;
     frame.opacity = 1;
+
+    if (item.shared) return this.moveShared(item, frame, travel);
 
     if (item.retained || !this.next) {
       this.move(first, frame);
