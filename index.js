@@ -179,7 +179,9 @@ export default class Loader {
     const texts = [];
     for (const to of this.next.items) {
       let item = this.items.find((item) => item.to === to);
-      item ??= this.items.find((item) => !item.to && item.type === to.type);
+      if (!this.matchByKey || to.key === undefined) {
+        item ??= this.items.find((item) => !item.to && item.type === to.type);
+      }
       if (!item) {
         item = { type: to.type };
         this.items.push(item);
