@@ -1,5 +1,5 @@
 // Keep the original line breaks while removing and typing the text.
-function getLetters(element) {
+export function getLetters(element, segmenter) {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   const nodes = [];
   let node;
@@ -20,7 +20,7 @@ function getLetters(element) {
     suffix.className = "loaderSuffix";
     span.append(node, suffix);
 
-    const letters = Array.from(node.data);
+    const letters = segmenter ? Array.from(segmenter.segment(node.data), part => part.segment) : Array.from(node.data);
     parts.push({ node, suffix, letters, start: length });
     length += letters.length;
   }
