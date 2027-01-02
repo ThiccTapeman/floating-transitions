@@ -1,5 +1,5 @@
 import Loader from "./index.js";
-import { offset, prepare, progress } from "./effects.js";
+import { itemSettings, offset, prepare, progress } from "./effects.js";
 
 function targets(root, mode, options) {
   const items = [];
@@ -25,13 +25,38 @@ function targets(root, mode, options) {
   return items;
 }
 
+// A custom target can sit several levels below its Item. Count parts of
+// the same type within that item, independently of the order of the cards.
+function customTargets(targets) {
+  if (!targets) return null;
+
+  const counts = new Map();
+  return Array.from(targets, target => {
+    if (target.key != null) return target;
+
+    const { source } = target;
+    const marker = JSON.parse(source.dataset.ft || "{}");
+    const explicit = Object.values(marker).find(effect => effect.id != null);
+    const id = explicit?.id ?? itemSettings(source)?.id;
+    if (id == null) return target;
+
+    const type = target.type ?? (source.matches("img") ? "image" : "text");
+    const group = JSON.stringify([id, type]);
+    const index = counts.get(group) ?? 0;
+    counts.set(group, index + 1);
+
+    return { ...target, key: JSON.stringify([id, type, index]) };
+  });
+}
+
 export default class Transition extends Loader {
   constructor(root, mode, options) {
-    const getTargets = options.getTargets ?? (() => targets(root, mode, options));
+    const getTargets = options.getTargets
+      ? element => customTargets(options.getTargets(element))
+      : () => targets(root, mode, options);
     const container = mode === "page" ? undefined : root;
     super({ ...options, container, getTargets });
     this.root = root;
-    this.matchByKey = !options.getTargets;
     this.mode = mode;
     this.hiddenItems = new Map();
     this.layer.inert = true;
@@ -54,7 +79,9 @@ export default class Transition extends Loader {
   }
 
   hide(page) {
-    for (const { source } of page.items) {
+    for (const item of page.items) {
+      const { source } = item;
+      item.opacity = source.style.opacity;
       this.hiddenItems.set(source, source.style.opacity);
       source.style.opacity = 0;
     }
@@ -71,9 +98,9 @@ export default class Transition extends Loader {
     }
     for (const item of this.items) {
       const { from, to } = item;
-      if (from && to && item.retained && this.matchByKey) {
+      if (item.retained) {
         item.shared = item.type === "image" || item.sameText;
-        from.shared = item.shared;
+        from.shared = to.shared = item.shared;
         item.resuming = from.redirected;
         item.retained = item.shared;
         if (item.type === "image") item.swap = this.swap;
@@ -111,7 +138,15 @@ export default class Transition extends Loader {
       const bounds = visible.element.getBoundingClientRect();
       const x = bounds.left - area.left + bounds.width / 2;
       const y = bounds.top - area.top + bounds.height / 2;
-      positions.set(visible.key, { x, y });
+      const position = { x, y };
+      if (item.shared) {
+        // Resume at the size on screen, including the lift, without counting rotation.
+        const scale = item.from.frame.scale;
+        position.startWidth = parseFloat(visible.element.style.width) * scale;
+        position.startHeight = parseFloat(visible.element.style.height) * scale;
+        position.fontSize = parseFloat(getComputedStyle(visible.element).fontSize) * scale;
+      }
+      positions.set(visible.key, position);
     }
     return positions;
   }
@@ -165,25 +200,59 @@ export default class Transition extends Loader {
       frame.x = from.x + (to.x - from.x) * travel + frame.driftX;
       frame.y = from.y + (to.y - from.y) * travel + frame.driftY;
       frame.opacity = 1;
-      const width = to.width / to.scale;
-      const height = to.height / to.scale;
-      from.resizeX = 1 + (width * from.scale / from.width - 1) * travel;
-      from.resizeY = 1 + (height * from.scale / from.height - 1) * travel;
-      this.move(from, frame);
+      this.moveShared(item, frame, travel);
     } else {
       super.updateItem(item, index, fade, reveal);
     }
     this.strength = strength;
   }
 
+  // Resize the box itself so the browser can wrap text and apply object-fit.
+  // Switch to the destination styles during travel, before the real DOM takes over.
+  moveShared({ from, to }, frame, travel) {
+    const startWidth = from.startWidth ?? from.width / from.scale;
+    const startHeight = from.startHeight ?? from.height / from.scale;
+    const endWidth = to.width / to.scale;
+    const endHeight = to.height / to.scale;
+
+    const width = startWidth + (endWidth - startWidth) * travel;
+    const height = startHeight + (endHeight - startHeight) * travel;
+
+    if (from.settings?.resize === "stretch") {
+      this.move(from, frame);
+      const scaleX = width * from.scale / from.width;
+      const scaleY = height * from.scale / from.height;
+      from.element.style.transform += ' scale(' + scaleX + ',' + scaleY + ')';
+      return;
+    }
+
+    const arriving = travel >= .5;
+    const visible = arriving ? to : from;
+    const hidden = arriving ? from : to;
+    hidden.element.style.opacity = 0;
+    to.frame.opacity = arriving ? 1 : 0;
+
+    const style = visible.element.style;
+    style.boxSizing = "border-box";
+    style.width = width + "px";
+    style.height = height + "px";
+
+    if (from.fontSize !== to.fontSize) {
+      const size = from.fontSize + (to.fontSize - from.fontSize) * travel;
+      style.fontSize = size + "px";
+    }
+
+    // Changing the dimensions moves the center of the copy.
+    frame.x -= (width - visible.width / visible.scale) / 2;
+    frame.y -= (height - visible.height / visible.scale) / 2;
+    this.move(visible, frame);
+  }
+
   move(item, frame) {
     super.move(item, frame);
     if (item.baseTransform) item.element.style.transform += " " + item.baseTransform;
     if (item.alpha !== undefined) item.element.style.opacity = frame.opacity * item.alpha;
-    if (!item.effects || item.shared) {
-      if (item.resizeX) item.element.style.transform += ' scale(' + item.resizeX + ',' + item.resizeY + ')';
-      return;
-    }
+    if (!item.effects || item.shared) return;
     const style = item.element.style;
 
     const menu = this.mode === "menu";

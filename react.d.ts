@@ -41,7 +41,7 @@ export const FloatingList: Component<Boundary>;
 export const FloatingPage: Component<Boundary & { pageKey: Key }>;
 export const FloatingMenu: Component<Boundary & { open: boolean }>;
 export const TransitionGroup: Component<Children & Timing & { strength?: number }>;
-export const Item: Component<Marker & { id: Key; strength?: number; enter?: Phase; exit?: Phase }>;
+export const Item: Component<Marker & { id: Key; resize?: "auto" | "stretch"; strength?: number; enter?: Phase; exit?: Phase }>;
 export const TransitionType: Component<Marker & Timing & { speed?: number; eraseSpeed?: number; eraseOnExit?: boolean }>;
 export const TransitionFade: Component<Marker & Range>;
 export const TransitionScale: Component<Marker & Range & { origin?: string }>;

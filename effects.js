@@ -81,21 +81,37 @@ export function effectsFor(element, settings, group) {
   };
 }
 
+export function itemSettings(source) {
+  let marker = source.closest("[data-ft]");
+  while (marker) {
+    const settings = JSON.parse(marker.dataset.ft);
+    if (settings.item) return settings.item;
+    marker = marker.parentElement?.closest("[data-ft]");
+  }
+}
+
 export function prepare(item) {
   const root = item.element;
   item.baseTransform = item.source.style.transform;
   item.alpha = Number((item.opacity ?? item.source.style.opacity) || 1);
   const elements = [root, ...root.querySelectorAll("[data-ft]")];
   item.effects = [];
-  const card = item.source.parentElement?.closest("[data-ft]");
-  if (card && !card.closest(".pageLoader")) {
-    item.settings = JSON.parse(card.dataset.ft).item;
+  item.settings = itemSettings(item.source);
+
+  // Parent selectors on the original page might not apply to the copy.
+  if (item.key !== undefined) {
+    const style = getComputedStyle(item.source);
+    item.fontSize = parseFloat(style.fontSize);
+    if (root.matches("img")) {
+      root.style.objectFit = style.objectFit;
+      root.style.objectPosition = style.objectPosition;
+    }
   }
+
   for (const element of elements) {
     if (!element.dataset.ft) continue;
     const settings = JSON.parse(element.dataset.ft);
     if (settings.ignore) continue;
-    if (element === root) item.settings = settings.item ?? item.settings;
     const update = effectsFor(element, settings, item.group);
     item.effects.push({ update, root: element === root });
   }
